@@ -17,7 +17,7 @@ Read [the user-provided format example](references/format-example.md) when creat
 
 User instruction: every repository or project worked on must have `.agent-docs/CHANGELOG.md` at its root. Create the directory and file when missing. Apply this when working on an actual project, not to unrelated folders merely inspected.
 
-Follow [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/): write readable summaries, maintain `## [Unreleased]` at the top, group entries under `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`, and omit empty category headings. Use the project's language for entries. Preserve existing history and do not invent past versions or claim SemVer adherence without evidence.
+Follow [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/): write readable summaries, maintain `## [Unreleased]` at the top, group entries under `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`, and omit empty category headings. Always write and maintain entries in concise technical English (for model comprehension and token efficiency). Preserve existing history and do not invent past versions or claim SemVer adherence without evidence.
 
 For EVERY commit created, update this file before committing and stage the relevant changelog update with the same change. This per-commit requirement is the user's additional policy, including documentation, tests, and internal maintenance changes. Describe the actual effect concisely; do not dump Git logs. Do not create a separate recursive commit merely to document the changelog update itself.
 
@@ -28,9 +28,9 @@ Initial file structure:
 ```markdown
 # Changelog
 
-Los cambios de este proyecto se documentan en este archivo.
+All notable changes to this project are documented in this file.
 
-Formato basado en [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 ```

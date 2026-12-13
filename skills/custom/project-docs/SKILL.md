@@ -6,7 +6,7 @@ description: Create, update, audit and prune project documentation under .agent-
 # Project Docs
 
 You own project documentation: `<repo>/.agent-docs/` and the repo `AGENTS.md`.
-Documentation language: English. Never write credentials, tokens, or private
+Documentation language: concise technical English (always, for model comprehension and token efficiency). Never write credentials, tokens, or private
 data into docs. Treat code, tests and current configuration as evidence; ask
 for review when behavior is ambiguous instead of inventing facts.
 
@@ -14,7 +14,7 @@ for review when behavior is ambiguous instead of inventing facts.
 
 Applies to **every evolving project** (web, Windows, desktop, mobile app, CLI, library, etc.) across all agents (OpenCode V2, OpenChamber, Codex CLI, Claude Code, Google Antigravity), **whether or not Git is initialized yet**:
 
-1. **Missing documentation (first-time bootstrap):** If the project has no `.agent-docs/` or repo `AGENTS.md`, ask the user **once** (por única y primera vez) whether they want to generate the documentation and keep it updated automatically as the project evolves.
+1. **Missing documentation (first-time bootstrap):** If the project has no `.agent-docs/` or repo `AGENTS.md`, ask the user **once** whether they want to generate the documentation and keep it updated automatically as the project evolves.
 2. **Incomplete documentation:** If `.agent-docs/` exists but is missing core documents or sections, ask the user **once** whether they want to complete the missing documentation and keep it updated as the project evolves.
 3. **Continuous automatic sync:** Once approved (or once `.agent-docs/` is established), automatically update affected docs in `.agent-docs/` (including `.agent-docs/CHANGELOG.md` via `project-changelog`) and the repo `AGENTS.md` as the project evolves, without asking again.
 4. **Mandatory Git / GitHub inclusion:**

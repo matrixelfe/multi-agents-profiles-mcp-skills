@@ -5,10 +5,6 @@ description: Local-first cross-agent persistent memory engine (PMB). Use this sk
 
 # PMB Memory (Persistent Memory Bank)
 
-> **Upstream Repository:** [https://github.com/oleksiijko/pmb](https://github.com/oleksiijko/pmb)  
-> **Package:** `pmb-ai` (PyPI / npm / standalone binary)  
-> **Purpose:** Local-first, cross-agent persistent memory engine backed by SQLite, LanceDB vector storage, and BM25 lexical search.
-
 PMB is a local-first memory layer for AI coding agents backed by SQLite, LanceDB vector storage, and BM25 lexical search. It persists context, architectural decisions, past bugs, lessons, and project constraints locally across sessions and different agents.
 
 ## Core Principles
@@ -16,7 +12,7 @@ PMB is a local-first memory layer for AI coding agents backed by SQLite, LanceDB
 1. **Local-First & Offline**: Everything is stored in `~/.pmb` (SQLite + LanceDB). No cloud, no external API keys required.
 2. **Cross-Agent**: All agents (Antigravity, Claude Code, Cursor, Codex, Windsurf, etc.) share the same memory workspace or project-specific memory.
 3. **Recall Before Asking**: Check memory when tackling complex architectural questions, past bugs, recurring preferences, or prior design decisions.
-4. **Proactive Recording**: Record critical decisions, durable lessons learned, and fixed tricky bugs so future sessions/agents don't repeat mistakes.
+4. **Proactive Recording (Concise English)**: Record critical decisions, durable lessons learned, and fixed tricky bugs in **concise technical English** so future sessions/agents save tokens and don't repeat mistakes.
 
 ---
 
@@ -86,7 +82,7 @@ PMB is a local-first memory layer for AI coding agents backed by SQLite, LanceDB
 
 PMB exposes an MCP server for agents to interact with directly.
 
-- **Executable**: `C:\Users\edgar\.local\bin\pmb.exe` with `args: ["mcp", "proxy", "--no-fallback"]` (connects to the shared warm daemon on `127.0.0.1:8765`)
+- **Executable**: `C:\Users\edgar\.local\bin\pmb-mcp.exe` (or `pmb mcp` / `pmb-mcp`)
 - **Shared Daemon HTTP Endpoint**: `http://127.0.0.1:8765/mcp`
 - **Native MCP Tools Available**:
   - `recall`: Search relevant facts, lessons, and decisions.
