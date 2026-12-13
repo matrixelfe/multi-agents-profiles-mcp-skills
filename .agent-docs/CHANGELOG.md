@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - QA test suite `tests/test_english_context_policy.py` verifying English-only enforcement, absence of Spanish boilerplate, and zero secrets across `AGENTS.md` and documentation/memory skills.
 
 ### Changed
+- Updated `plugins/oac-auto-jit/runtime.mjs` to inject `[auto-jit]` and `[pmb-recall]` directives invisibly via `ctx.session.hook("context")` (`input.system`) instead of mutating `event.prompt.text`, keeping the user's visible chat bubble clean in OpenChamber.
 - Updated `profiles/core-lean.yaml` and `CORE_LEAN_SKILLS` in `agent_tooling/profile_switcher.py` to 8 essential baseline skills (`pmb-memory`, `agent-browser`, `find-skills`, `verification-before-completion`, `systematic-debugging`, `code-review-and-quality`, `project-docs`, `project-changelog`).
 - Updated `AGENTS.md` with `agent-tooling mode`, `agent-tooling auto-route`, `core-lean` baseline, and `agent-tooling ui --port 8766` guidance.
 - Updated `project-docs`, `project-changelog` (including `skills/custom/` mirrors), and `pmb-memory` skills to require concise technical English and replaced Spanish changelog boilerplate with English.

@@ -1,6 +1,8 @@
 /**
  * OpenCode V2 runtime for oac.auto-jit.
- * - Zero overhead on trivial chats (0 injected skills).
+ * - Injects [auto-jit] and [pmb-recall] into `input.system` via `ctx.session.hook("context")`
+ *   so the user's visible chat bubble stays 100% clean.
+ * - Zero overhead on trivial chats (0 injected skills, 0 system lines).
  * - Progressive Cold Vault JIT injection per session without mutating global ~/.agents/skills.
  * - Supports inline `/profile [auto|core-lean|android|web|...|pin <skill>|unpin <skill>]`.
  */
@@ -11,7 +13,7 @@ import { execFile } from "node:child_process"
 
 const AGENT_TOOLING_BIN = "agent-tooling"
 const MEMORY_QUERY_RE =
-  /\b(últim[oa]\s+trabajo|ultimo\s+trabajo|qué\s+hicimos|que\s+hicimos|recuerdas|memoria|pmb|otra\s+sesi[oó]n|en\s+qu[eé]\s+quedamos|historial|decisi[oó]n\s+anterior|qu[eé]\s+pas[oó]\s+con|antigravity|codex|openchamber|last\s+work|what\s+did\s+we\s+do|remember|previous\s+session|cross[- ]client)\b/i
+  /\b(últim[oa]\s+trabajo|ultimo\s+trabajo|trabajo\s+m[aá]s\s+reciente|qué\s+hicimos|que\s+hicimos|recuerdas|memoria|pmb|otra\s+sesi[oó]n|en\s+qu[eé]\s+quedamos|historial|decisi[oó]n\s+anterior|qu[eé]\s+pas[oó]\s+con|antigravity|codex|openchamber|last\s+work|most\s+recent\s+work|what\s+did\s+we\s+do|remember|previous\s+session|cross[- ]client)\b/i
 
 export function defaultRunTooling(args, timeoutMs = 4500) {
   return new Promise((resolve, reject) => {
@@ -46,6 +48,24 @@ export function parseProfileCommand(text) {
   return { action: "set", target: sub }
 }
 
+function extractLastUserText(messages) {
+  if (!Array.isArray(messages)) return ""
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]
+    if (m?.role !== "user") continue
+    if (typeof m.content === "string") return m.content.trim()
+    if (Array.isArray(m.content)) {
+      const txt = m.content
+        .filter((p) => p?.type === "text" && typeof p.text === "string")
+        .map((p) => p.text)
+        .join("\n")
+        .trim()
+      if (txt) return txt
+    }
+  }
+  return ""
+}
+
 export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
   const iid = randomUUID().slice(0, 8)
   const log = (reason, fields = {}) => {
@@ -58,12 +78,14 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
 
   const d = {
     registerPromptHook: (cb) => ctx.session.hook("prompt", cb),
+    registerContextHook: (cb) => ctx.session.hook("context", cb),
     getSession: (input) => ctx.session.get(input),
     runTooling: defaultRunTooling,
     ...deps,
   }
 
   const injectedBySession = new Map()
+  const pendingSystemBySession = new Map()
   const registrations = []
   let disposed = false
 
@@ -77,14 +99,65 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
     }
   }
 
+  async function evaluateTurn(sid, text) {
+    const blocks = []
+    try {
+      const ws = await resolveWorkspace(sid)
+      if (!injectedBySession.has(sid)) injectedBySession.set(sid, new Set())
+      const already = injectedBySession.get(sid)
+      const cliArgs = [
+        "auto-route",
+        "--task",
+        text.slice(0, 2000),
+        "--client",
+        "openchamber:opencode-runtime",
+      ]
+      if (ws) cliArgs.push("--workspace", ws)
+      if (already.size > 0) cliArgs.push("--already-injected", [...already].join(","))
+
+      const res = await d.runTooling(cliArgs)
+      const skills = Array.isArray(res?.inject_skills) ? res.inject_skills : []
+      if (skills.length > 0 && res?.prompt_block) {
+        for (const s of skills) {
+          if (s?.name) already.add(s.name)
+        }
+        blocks.push(res.prompt_block)
+      }
+      const pmbHint = MEMORY_QUERY_RE.test(text)
+      if (pmbHint) {
+        blocks.push(
+          "[pmb-recall] The user is asking about prior/cross-client work or memory. Call `pmb-shared` (`recall` / `session_brief`) FIRST before answering (do not rely only on `ctx_search`/`context-mode`).",
+        )
+      }
+      if (blocks.length > 0) {
+        log("auto-jit-injected", {
+          sid,
+          mode: res?.mode,
+          count: skills.length,
+          skills: skills.map((s) => s.name),
+          pmbRecallHint: pmbHint,
+        })
+      } else {
+        log("auto-jit-noop", {
+          sid,
+          mode: res?.mode,
+          hasAction: Boolean(res?.has_action_intent),
+        })
+      }
+    } catch {
+      log("auto-jit-error-failopen", { sid })
+    }
+    return blocks
+  }
+
+  // Prompt hook: ONLY computes pending invisible system blocks (never mutates visible user bubble!)
   async function promptHook(event) {
     if (disposed) return
     const sid = event?.sessionID
     if (typeof sid !== "string" || !sid) return
     const text = event?.prompt?.text ?? ""
     if (!text.trim()) return
-    // Avoid double-injecting on synthetic/internal prompts
-    if (text.includes("[auto-jit]") || text.startsWith("[project-docs sync]")) return
+    if (text.startsWith("[project-docs sync]")) return
 
     const cmd = parseProfileCommand(text)
     if (cmd) {
@@ -102,69 +175,53 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
         const activeProf = res?.active_profile_state?.active_profile ?? res?.manual_profile ?? "core-lean"
         const activeCount = res?.active_profile_state?.active_skills_count ?? "?"
         const pinned = (res?.pinned_skills || []).join(", ") || "none"
-        event.prompt.text = [
-          text,
-          "",
-          `[auto-jit] /profile executed successfully.`,
-          `- Mode: ${res?.mode}`,
-          `- Active baseline profile: ${activeProf} (${activeCount} active skills)`,
-          `- Pinned JIT skills: ${pinned}`,
-          `- Available profiles: ${(res?.available_profiles || []).join(", ")}`,
-          "Confirm this updated configuration concisely to the user.",
-        ].join("\n")
+        pendingSystemBySession.set(sid, [
+          [
+            `[auto-jit] /profile executed successfully.`,
+            `- Mode: ${res?.mode}`,
+            `- Active baseline profile: ${activeProf} (${activeCount} active skills)`,
+            `- Pinned JIT skills: ${pinned}`,
+            `- Available profiles: ${(res?.available_profiles || []).join(", ")}`,
+            "Confirm this updated configuration concisely to the user.",
+          ].join("\n"),
+        ])
         log("profile-cmd", { sid, action: cmd.action, mode: res?.mode, activeProf })
-      } catch (err) {
+      } catch {
         log("profile-cmd-error", { sid, action: cmd.action })
       }
       return
     }
 
-    try {
-      const ws = await resolveWorkspace(sid)
-      if (!injectedBySession.has(sid)) injectedBySession.set(sid, new Set())
-      const already = injectedBySession.get(sid)
-      const cliArgs = [
-        "auto-route",
-        "--task",
-        text.slice(0, 2000),
-        "--client",
-        "openchamber:opencode-runtime",
-      ]
-      if (ws) cliArgs.push("--workspace", ws)
-      if (already.size > 0) cliArgs.push("--already-injected", [...already].join(","))
+    const blocks = await evaluateTurn(sid, text)
+    if (blocks.length > 0) {
+      pendingSystemBySession.set(sid, blocks)
+    } else {
+      pendingSystemBySession.delete(sid)
+    }
+  }
 
-      const res = await d.runTooling(cliArgs)
-      const skills = Array.isArray(res?.inject_skills) ? res.inject_skills : []
-      const blocks = []
-      if (skills.length > 0 && res?.prompt_block) {
-        for (const s of skills) {
-          if (s?.name) already.add(s.name)
-        }
-        blocks.push(res.prompt_block)
-      }
-      if (MEMORY_QUERY_RE.test(text)) {
-        blocks.push(
+  // Context hook: injects pending blocks invisibly into input.system (never visible in user bubble)
+  async function contextHook(input) {
+    if (disposed) return
+    const sid = input?.sessionID
+    if (typeof sid !== "string" || !sid) return
+    let blocks = pendingSystemBySession.get(sid)
+    if (blocks && blocks.length > 0) {
+      pendingSystemBySession.delete(sid)
+    } else {
+      // Fallback if context ran without a preceding promptHook
+      const lastText = extractLastUserText(input?.messages)
+      if (!lastText || parseProfileCommand(lastText)) return
+      if (MEMORY_QUERY_RE.test(lastText)) {
+        blocks = [
           "[pmb-recall] The user is asking about prior/cross-client work or memory. Call `pmb-shared` (`recall` / `session_brief`) FIRST before answering (do not rely only on `ctx_search`/`context-mode`).",
-        )
+        ]
       }
-      if (blocks.length > 0) {
-        event.prompt.text = `${text}\n\n${blocks.join("\n\n")}`
-        log("auto-jit-injected", {
-          sid,
-          mode: res?.mode,
-          count: skills.length,
-          skills: skills.map((s) => s.name),
-          pmbRecallHint: MEMORY_QUERY_RE.test(text),
-        })
-      } else {
-        log("auto-jit-noop", {
-          sid,
-          mode: res?.mode,
-          hasAction: Boolean(res?.has_action_intent),
-        })
-      }
-    } catch {
-      log("auto-jit-error-failopen", { sid })
+    }
+    if (!blocks || blocks.length === 0) return
+    if (!Array.isArray(input.system)) input.system = []
+    for (const b of blocks) {
+      input.system.push(b)
     }
   }
 
@@ -177,6 +234,15 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
       }
     }),
   )
+  registrations.push(
+    await d.registerContextHook(async (input) => {
+      try {
+        await contextHook(input)
+      } catch {
+        log("context-hook-unhandled")
+      }
+    }),
+  )
   log("ready")
 
   return {
@@ -186,6 +252,6 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
       await Promise.allSettled(registrations.map((r) => r?.dispose?.()))
       log("unloaded")
     },
-    _inspect: { injectedBySession, promptHook },
+    _inspect: { injectedBySession, pendingSystemBySession, promptHook, contextHook },
   }
 }
