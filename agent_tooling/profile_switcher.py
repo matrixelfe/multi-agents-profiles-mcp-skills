@@ -18,6 +18,8 @@ import yaml
 
 
 CORE_LEAN_SKILLS: list[str] = [
+    "pmb-memory",
+    "agent-browser",
     "find-skills",
     "verification-before-completion",
     "systematic-debugging",

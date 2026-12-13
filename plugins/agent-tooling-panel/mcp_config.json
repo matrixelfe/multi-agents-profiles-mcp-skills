@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "agent-tooling-panel": {
+      "command": "python",
+      "args": ["${PLUGIN_ROOT}/scripts/panel_server.py"]
+    }
+  }
+}

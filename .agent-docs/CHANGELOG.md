@@ -7,8 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Persistent routing mode engine `agent_tooling/routing_mode.py` (`~/.agents/tooling/state/routing-mode.json`, default `mode: auto`) with CLI commands `agent-tooling mode get|set|pin|unpin` and `agent-tooling auto-route`.
+- Deterministic bilingual (EN/ES) progressive Auto-JIT router (`detect_workspace_signals()` and `auto_route_turn()` in `agent_tooling/resolver/recommend.py`) that keeps trivial/informational turns at 0 injected skills and mixes Cold Vault `SKILL.md` paths across profiles per session without mutating `~/.agents/skills/`.
+- OpenCode V2 / OpenChamber plugin `plugins/oac-auto-jit/` (`index.ts`, `runtime.mjs`, `command/profile.md`, `README.md`) with inline `/profile` switching and zero-overhead `[pmb-recall]` trigger for cross-client memory queries.
+- Antigravity plugin `plugins/agent-tooling-panel/` combining a `PreInvocation` Auto-JIT + `[pmb-recall]` hook (`scripts/auto-jit-hook.py`) and a native side-pane MCP App (`scripts/panel_server.py`, `ui/src/app.ts`, `ui/build.mjs`, `Profile & Auto-JIT`).
+- Control Center HTTP endpoints `GET/POST /api/routing-mode` and `POST /api/auto-route` in `agent_tooling/ui/server.py`.
+- Unit test suite `tests/test_auto_jit_routing.py` covering trivial queries, Android + Git repo Auto-JIT mixing, Turn 2 deduplication, pin/unpin, and manual mode.
+- Ecosystem findings and operational notes in `docs/AUTO_JIT_AND_ECOSYSTEM_NOTES.md` (SuperMemory removal in favor of `pmb-shared`, `opencode-antigravity-acp` `<message>` title unwrap fix, Codex `notify` constraint, Windows venv & `mcp` v2 notes).
 - `English-Only Context, Config & Maintenance Policy` in `AGENTS.md` requiring all model-facing context, global/repo `AGENTS.md`, `.agent-docs/`, `CHANGELOG.md`, system prompts, model-switch notices, configs, skills, and PMB/OpenChamber memory entries to be written and maintained in concise technical English.
 - QA test suite `tests/test_english_context_policy.py` verifying English-only enforcement, absence of Spanish boilerplate, and zero secrets across `AGENTS.md` and documentation/memory skills.
 
 ### Changed
+- Updated `profiles/core-lean.yaml` and `CORE_LEAN_SKILLS` in `agent_tooling/profile_switcher.py` to 8 essential baseline skills (`pmb-memory`, `agent-browser`, `find-skills`, `verification-before-completion`, `systematic-debugging`, `code-review-and-quality`, `project-docs`, `project-changelog`).
+- Updated `AGENTS.md` with `agent-tooling mode`, `agent-tooling auto-route`, `core-lean` baseline, and `agent-tooling ui --port 8766` guidance.
 - Updated `project-docs`, `project-changelog` (including `skills/custom/` mirrors), and `pmb-memory` skills to require concise technical English and replaced Spanish changelog boilerplate with English.

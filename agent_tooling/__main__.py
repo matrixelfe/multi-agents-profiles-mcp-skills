@@ -138,6 +138,25 @@ def main() -> None:
     si_p = sub.add_parser("sync-instructions", help="Sync ~/.agents/AGENTS.md into all 5 harnesses via BEGIN/END managed blocks")
     si_p.add_argument("--dry-run", action="store_true", help="Preview changes without modifying files")
 
+    ar_p = sub.add_parser("auto-route", help="Progressive Auto-JIT skill router for a turn (0 LLM calls)")
+    ar_p.add_argument("--task", required=True, help="User prompt / task text")
+    ar_p.add_argument("--workspace", default=None, help="Optional workspace directory path")
+    ar_p.add_argument("--client", default="openchamber:opencode-runtime", help="Client surface target")
+    ar_p.add_argument("--agent", default="openagent", help="Target agent ID")
+    ar_p.add_argument("--max-skills", type=int, default=4, help="Max JIT skills to inject")
+    ar_p.add_argument("--already-injected", default="", help="Comma-separated skills already injected in this session")
+
+    mode_p = sub.add_parser("mode", help="Get/set routing mode (auto vs manual profile) and pinned JIT skills")
+    mode_sub = mode_p.add_subparsers(dest="mode_action", required=True)
+    mode_sub.add_parser("get", help="Show current routing mode, active profile, and pinned skills")
+    mode_set = mode_sub.add_parser("set", help="Set routing mode ('auto', 'manual', or profile shorthand)")
+    mode_set.add_argument("target", help="'auto', 'manual', or a profile name (e.g. core-lean, android, web)")
+    mode_set.add_argument("--profile", default=None, help="Profile to apply when setting mode")
+    mode_pin = mode_sub.add_parser("pin", help="Pin a Cold Vault skill for Auto-JIT")
+    mode_pin.add_argument("skill", help="Skill folder name in ~/.agents/catalog/skills")
+    mode_unpin = mode_sub.add_parser("unpin", help="Unpin a Cold Vault skill")
+    mode_unpin.add_argument("skill", help="Skill folder name")
+
     args = parser.parse_args()
     if args.command == "scan":
         cmd_scan()
@@ -161,6 +180,31 @@ def main() -> None:
     elif args.command == "sync-instructions":
         from agent_tooling.instructions_sync import sync_global_instructions
         res = sync_global_instructions(dry_run=args.dry_run)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.command == "auto-route":
+        from agent_tooling.resolver.recommend import auto_route_turn
+        already = [s.strip() for s in (args.already_injected or "").split(",") if s.strip()]
+        res = auto_route_turn(
+            task=args.task,
+            workspace=args.workspace,
+            client_target=args.client,
+            agent_id=args.agent,
+            max_skills=args.max_skills,
+            already_injected=already,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.command == "mode":
+        from agent_tooling.routing_mode import get_routing_mode, pin_skill, set_routing_mode, unpin_skill
+        if args.mode_action == "get":
+            res = get_routing_mode()
+        elif args.mode_action == "set":
+            res = set_routing_mode(args.target, profile=args.profile)
+        elif args.mode_action == "pin":
+            res = pin_skill(args.skill)
+        elif args.mode_action == "unpin":
+            res = unpin_skill(args.skill)
+        else:
+            res = get_routing_mode()
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.command == "telemetry":
         from agent_tooling.telemetry import TelemetryStore, export_report, sync_all_harnesses

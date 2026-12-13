@@ -1,0 +1,12 @@
+{
+  "auto-jit-router": {
+    "enabled": true,
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python scripts/auto-jit-hook.py",
+        "timeout": 5
+      }
+    ]
+  }
+}

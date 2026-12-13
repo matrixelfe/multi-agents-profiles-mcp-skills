@@ -35,9 +35,11 @@
 - **Management Commands:**
   - `agent-tooling scan` / `status` / `doctor`
   - `agent-tooling sync-instructions` *(propagates this file into all 5 harnesses via `BEGIN/END` managed blocks without overwriting native harness rules)*
+  - `agent-tooling mode get` / `set <auto|manual|profile>` / `pin <skill>` / `unpin <skill>` *(controls Auto-JIT routing mode vs manual profile)*
+  - `agent-tooling auto-route --task "<task>" [--workspace "<path>"]` *(deterministic 0-LLM progressive Cold Vault JIT router)*
   - `agent-tooling recommend --agent <id> --task "<task>" --profile <profile>`
-  - `agent-tooling switch-profile <profile>`
-  - `agent-tooling ui` (local Control Center at `http://127.0.0.1:8765`)
+  - `agent-tooling switch-profile <profile>` *(default baseline: `core-lean`, 8 essential skills)*
+  - `agent-tooling ui --port 8766` *(local Control Center; use `8766` when `pmb-shared` daemon runs on `8765`)*
 
 ## 4. Shared Behavior & 3-Layer Instructions Hierarchy
 To share global rules across **OpenCode/OpenChamber, Codex CLI, Claude Code, GitHub Copilot, and Google Antigravity** without causing drift or deleting harness-specific rules, follow this 3-layer cascade:

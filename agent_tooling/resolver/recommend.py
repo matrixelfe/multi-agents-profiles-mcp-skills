@@ -7,20 +7,34 @@ from typing import Any
 
 import yaml
 
-# Deterministic task signal detectors (no LLM calls)
+# Deterministic task signal detectors (no LLM calls, bilingual EN + ES)
 TASK_SIGNALS: dict[str, re.Pattern[str]] = {
-    "missing_codebase_context": re.compile(r"\b(explore|find|where|search|unknown|locate|context|codebase|repo)\b", re.I),
-    "complex_orchestrated_task": re.compile(r"\b(architect|refactor|migrate|multi|plan|orchestrat|phase|design|system)\b", re.I),
-    "research_before_implementation": re.compile(r"\b(implement|build|add|create|integrate|library|package|api)\b", re.I),
-    "repeated_failure_no_progress": re.compile(r"\b(loop|retry|stuck|failing|still fails|debug|crash|error|bug)\b", re.I),
-    "code_review_or_qa": re.compile(r"\b(review|audit|qa|verify|regression|test|security|check)\b", re.I),
-    "frontend_ui": re.compile(r"\b(ui|frontend|react|css|component|browser|layout|vite|html)\b", re.I),
-    "gamedev_cpp": re.compile(r"\b(game|cpp|c\+\+|directx|renderdoc|pix|shader|fps|recomp|stutter|cmake)\b", re.I),
-    "reverse_engineering": re.compile(r"\b(reverse|binary|decompile|apk|jadx|xex|disassemble|ghidra|frida)\b", re.I),
+    "missing_codebase_context": re.compile(r"\b(explore|explora|find|busca|where|dónde|search|unknown|locate|context|codebase|repo|repositorio)\b", re.I),
+    "complex_orchestrated_task": re.compile(r"\b(architect|arquitectura|refactor|refactoriza|migrate|migra|multi|plan|planifica|orchestrat|phase|fase|design|diseña|system|sistema|roadmap)\b", re.I),
+    "research_before_implementation": re.compile(r"\b(implement|implementa|build|construye|add|agrega|añade|create|crea|integrate|integra|update|actualiza|fix|arregla|corrige|library|librería|package|paquete|api)\b", re.I),
+    "repeated_failure_no_progress": re.compile(r"\b(loop|retry|stuck|failing|still fails|debug|depura|crash|error|bug|falla|no funciona|roto|broken)\b", re.I),
+    "code_review_or_qa": re.compile(r"\b(review|revisa|audit|audita|qa|verify|verifica|valida|regression|test|tests|pruebas|security|seguridad|check)\b", re.I),
+    "git_commit_or_pr": re.compile(r"\b(commit|commits|conventional\s+commit|pull\s+request|merge|branch|rama|push|pr\b|actualiza\s+(nuestro\s+|el\s+)?repo|sube\s+cambios)\b", re.I),
+    "planning_or_brainstorm": re.compile(r"\b(brainstorm|planifica|plan\s+de|writing\s+plan|task\s+breakdown|desglosa|propuesta\s+técnica|diseña\s+la\s+arquitectura)\b", re.I),
+    "android_mobile": re.compile(r"\b(android|adb|apk|xapk|gradle|kotlin|flutter|expo|react\s+native|emulator|emulador|logcat|fastboot|redmi|samsung|xiaomi|celular|teléfono)\b", re.I),
+    "backend_python": re.compile(r"\b(python|fastapi|pytest|django|pydantic|pip|venv|pyproject)\b", re.I),
+    "frontend_ui": re.compile(r"\b(ui|frontend|react|next\.?js|vue|css|tailwind|component|componente|browser|layout|vite|html|dashboard)\b", re.I),
+    "gamedev_cpp": re.compile(r"\b(game|cpp|c\+\+|directx|renderdoc|pix|shader|fps|recomp|stutter|cmake|unreal|unity)\b", re.I),
+    "reverse_engineering": re.compile(r"\b(reverse|binary|binario|decompile|descompila|apk|jadx|xex|disassemble|ghidra|frida)\b", re.I),
     "browser_navigation_or_interaction": re.compile(r"\b(navigate|navegar|browse|open\s+url|webpage|página|formulario|form|click|fill|scrape\s+dynamic|dinámic[oa]|snapshot|agent-browser)\b", re.I),
     "browser_devtools_debug": re.compile(r"\b(console\s+error|errores?\s+de\s+consola|network\s+traffic|tráfico\s+http|devtools|lighthouse|web\s+performance|rendimiento\s+web|har)\b", re.I),
     "browser_e2e_suite": re.compile(r"\b(e2e|playwright\s+test|regresiones?\s+automatizadas|automated\s+regression)\b", re.I),
 }
+
+# Action intent detector: distinguishes trivial informational queries from execution/project turns
+ACTION_INTENT_RE = re.compile(
+    r"\b(implement|implementa|build|construye|create|crea|edit|edita|modify|modifica|update|actualiza|"
+    r"fix|arregla|corrige|refactor|refactoriza|migrate|migra|integrate|integra|add|agrega|añade|delete|elimina|"
+    r"commit|push|merge|pr\b|branch|rama|plan|planifica|brainstorm|architect|arquitectura|design|diseña|"
+    r"debug|depura|test|tests|pruebas|qa|audit|audita|verify|verifica|valida|review|revisa|"
+    r"decompile|descompila|disassemble|navigate|navegar|scrape|playwright|e2e|devtools|install|instala|configura|configure)\b",
+    re.I,
+)
 
 # Client surface capability matrix for skills & delegation
 SURFACE_CAPABILITIES: dict[str, dict[str, Any]] = {
@@ -202,3 +216,216 @@ def recommend(
         "skills": skill_results,
         "subagents": subagent_results[:max_subagents],
     }
+
+
+def detect_workspace_signals(workspace: Path | str | None) -> dict[str, Any]:
+    """Shallow, fast (<10ms) workspace detector to infer project domain without scanning trees."""
+    info: dict[str, Any] = {
+        "has_workspace": False,
+        "is_git": False,
+        "inferred_profile": None,
+        "markers": [],
+    }
+    if not workspace:
+        return info
+    ws = Path(workspace)
+    if not ws.exists() or not ws.is_dir():
+        return info
+    info["has_workspace"] = True
+    if (ws / ".git").exists():
+        info["is_git"] = True
+        info["markers"].append(".git")
+
+    # Android / Mobile markers
+    android_markers = [
+        "AndroidManifest.xml",
+        "build.gradle",
+        "build.gradle.kts",
+        "settings.gradle",
+        "settings.gradle.kts",
+        "app/build.gradle",
+        "app/build.gradle.kts",
+        "app/src/main/AndroidManifest.xml",
+        "pubspec.yaml",
+    ]
+    for m in android_markers:
+        if (ws / m).exists():
+            info["markers"].append(m)
+            info["inferred_profile"] = "android"
+            break
+
+    # Web / Frontend markers
+    if (ws / "package.json").exists():
+        info["markers"].append("package.json")
+        if info["inferred_profile"] is None:
+            try:
+                pkg_txt = (ws / "package.json").read_text(encoding="utf-8", errors="ignore")[:4000].lower()
+                if "expo" in pkg_txt or "react-native" in pkg_txt:
+                    info["inferred_profile"] = "android"
+                else:
+                    info["inferred_profile"] = "web"
+            except Exception:
+                info["inferred_profile"] = "web"
+
+    # Python markers
+    for m in ("pyproject.toml", "requirements.txt", "setup.py"):
+        if (ws / m).exists():
+            info["markers"].append(m)
+            if info["inferred_profile"] is None:
+                info["inferred_profile"] = "core"
+            break
+
+    # GameDev / C++ markers
+    if (ws / "CMakeLists.txt").exists() or any(ws.glob("*.uproject")):
+        info["markers"].append("cpp/gamedev")
+        if info["inferred_profile"] is None:
+            info["inferred_profile"] = "gamedev"
+
+    return info
+
+
+def auto_route_turn(
+    task: str,
+    workspace: Path | str | None = None,
+    client_target: str = "openchamber:opencode-runtime",
+    agent_id: str = "openagent",
+    max_skills: int = 4,
+    already_injected: list[str] | None = None,
+    home: Path | None = None,
+) -> dict[str, Any]:
+    """Progressive Auto-JIT skill router for a single turn (0 LLM calls).
+
+    - Respects ~/.agents/tooling/state/routing-mode.json (auto vs manual + pinned_skills).
+    - Keeps trivial informational queries at 0 injected skills.
+    - Mixes Cold Vault skills across profiles without mutating global ~/.agents/skills.
+    - Skips any skill already active in ~/.agents/skills or already injected in the session.
+    """
+    from agent_tooling.routing_mode import get_routing_mode
+
+    h = home or Path.home()
+    hot_dir = h / ".agents" / "skills"
+    cold_dir = h / ".agents" / "catalog" / "skills"
+
+    mode_state = get_routing_mode(h)
+    mode = mode_state.get("mode", "auto")
+    pinned = list(mode_state.get("pinned_skills", []))
+    active_hot = {d.name for d in hot_dir.iterdir() if d.is_dir()} if hot_dir.exists() else set()
+    prior_injected = set(already_injected or [])
+
+    ws_info = detect_workspace_signals(workspace)
+    signals = detect_signals(task)
+    has_action = bool(ACTION_INTENT_RE.search(task or ""))
+
+    base_result: dict[str, Any] = {
+        "mode": mode,
+        "active_profile": mode_state.get("active_profile_state", {}).get("active_profile", "core-lean"),
+        "workspace": ws_info,
+        "signals_detected": signals,
+        "has_action_intent": has_action,
+        "inferred_profile": ws_info.get("inferred_profile") or ("core-lean" if not has_action else "core"),
+        "inject_skills": [],
+        "prompt_block": "",
+    }
+
+    if mode == "manual":
+        base_result["note"] = f"Manual mode active (profile={mode_state.get('manual_profile')}); auto-JIT skipped."
+        return base_result
+
+    # Trivial / informational prompt: inject nothing (unless user explicitly pinned skills not yet active/injected)
+    candidates: list[tuple[str, str]] = []
+    for p in pinned:
+        candidates.append((p, "user_pinned"))
+
+    if has_action:
+        # Git / Commit / Repo update
+        if "git_commit_or_pr" in signals:
+            candidates.append(("conventional-commits", "git_commit_or_pr"))
+
+        # Planning / Architecture / Multi-step implementation
+        if "planning_or_brainstorm" in signals:
+            candidates.append(("planning-and-task-breakdown", "planning_or_brainstorm"))
+            candidates.append(("brainstorming", "planning_or_brainstorm"))
+        elif "complex_orchestrated_task" in signals or (
+            "research_before_implementation" in signals and ws_info.get("has_workspace")
+        ):
+            candidates.append(("planning-and-task-breakdown", "implementation_planning"))
+
+        # Domain-specific skills (can mix across profiles!)
+        if "android_mobile" in signals or ws_info.get("inferred_profile") == "android":
+            if "android_mobile" in signals or "research_before_implementation" in signals or "repeated_failure_no_progress" in signals:
+                candidates.append(("android", "android_mobile"))
+                if re.search(r"\b(gradle|apk|build|compile|compila)\b", task or "", re.I):
+                    candidates.append(("android-build", "android_build"))
+                if re.search(r"\b(fastboot|bootloader|flash)\b", task or "", re.I):
+                    candidates.append(("android-fastboot", "android_fastboot"))
+
+        if "frontend_ui" in signals or ws_info.get("inferred_profile") == "web":
+            if "frontend_ui" in signals:
+                candidates.append(("frontend-ui-engineering", "frontend_ui"))
+            if re.search(r"\breact|next\.?js\b", task or "", re.I):
+                candidates.append(("react-patterns", "frontend_ui"))
+
+        if "backend_python" in signals:
+            candidates.append(("modern-python", "backend_python"))
+            if re.search(r"\bfastapi\b", task or "", re.I):
+                candidates.append(("fastapi-patterns", "backend_python"))
+
+        if "gamedev_cpp" in signals or ws_info.get("inferred_profile") == "gamedev":
+            if "gamedev_cpp" in signals:
+                candidates.append(("gamedev-performance", "gamedev_cpp"))
+
+        if "reverse_engineering" in signals:
+            candidates.append(("reverse-engineer-anything", "reverse_engineering"))
+
+        # Browser escalation
+        if "browser_devtools_debug" in signals:
+            candidates.append(("browser-testing-with-devtools", "browser_devtools_debug"))
+        elif "browser_e2e_suite" in signals:
+            candidates.append(("e2e-testing", "browser_e2e_suite"))
+        elif "browser_navigation_or_interaction" in signals:
+            candidates.append(("agent-browser", "browser_navigation_or_interaction"))
+
+        # QA / Security
+        if "code_review_or_qa" in signals:
+            if re.search(r"\b(security|seguridad|owasp|audit|audita)\b", task or "", re.I):
+                candidates.append(("security-review", "security_audit"))
+            candidates.append(("code-review-and-quality", "code_review_or_qa"))
+
+        if "repeated_failure_no_progress" in signals:
+            candidates.append(("systematic-debugging", "debugging"))
+
+    # Filter: must exist in Cold Vault, NOT already active in ~/.agents/skills, NOT already injected
+    selected: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for skill_name, reason in candidates:
+        if skill_name in seen or skill_name in active_hot or skill_name in prior_injected:
+            continue
+        skill_md = cold_dir / skill_name / "SKILL.md"
+        if not skill_md.exists():
+            continue
+        seen.add(skill_name)
+        selected.append({
+            "name": skill_name,
+            "reason": reason,
+            "skill_path": str(skill_md),
+        })
+        if len(selected) >= max_skills:
+            break
+
+    base_result["inject_skills"] = selected
+    if selected:
+        lines = [
+            "[auto-jit] Mode=auto detected task-specific Cold Vault skills not preloaded in core-lean.",
+            "Read and apply these SKILL.md files before executing if relevant to this turn:",
+        ]
+        for s in selected:
+            lines.append(f"- {s['name']} ({s['reason']}): {s['skill_path']}")
+        base_result["prompt_block"] = "\n".join(lines)
+    else:
+        base_result["note"] = (
+            "Trivial/informational turn; 0 JIT skills injected."
+            if not has_action
+            else "All relevant skills are already active or injected; 0 extra JIT skills needed."
+        )
+
+    return base_result

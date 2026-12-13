@@ -131,10 +131,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/snapshot":
+            from agent_tooling.routing_mode import get_routing_mode
             snap = load_oac_snapshot(tooling_root=tl_root)
             snap["sqlite"] = get_sqlite_health(tl_root)
             snap["backups"] = list_recent_backups()
+            snap["routing_mode"] = get_routing_mode()
             self._send_json(snap)
+            return
+
+        if parsed.path == "/api/routing-mode":
+            from agent_tooling.routing_mode import get_routing_mode
+            self._send_json({"ok": True, "result": get_routing_mode()})
             return
 
         if parsed.path == "/api/live-ram":
@@ -266,6 +273,32 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 res = switch_active_profile(
                     profile_name=str(body.get("profile", "all")),
                     dry_run=bool(body.get("dry_run", False)),
+                )
+                self._send_json({"ok": True, "result": res})
+                return
+
+            if parsed.path == "/api/routing-mode":
+                from agent_tooling.routing_mode import pin_skill, set_routing_mode, unpin_skill
+                action = str(body.get("action", "set")).lower()
+                if action == "pin":
+                    res = pin_skill(str(body.get("skill", "")))
+                elif action == "unpin":
+                    res = unpin_skill(str(body.get("skill", "")))
+                else:
+                    res = set_routing_mode(
+                        mode=str(body.get("mode", "auto")),
+                        profile=body.get("profile"),
+                    )
+                self._send_json({"ok": True, "result": res})
+                return
+
+            if parsed.path == "/api/auto-route":
+                from agent_tooling.resolver.recommend import auto_route_turn
+                res = auto_route_turn(
+                    task=str(body.get("task", "")),
+                    workspace=body.get("workspace"),
+                    client_target=str(body.get("client", "openchamber:opencode-runtime")),
+                    max_skills=int(body.get("max_skills", 4)),
                 )
                 self._send_json({"ok": True, "result": res})
                 return

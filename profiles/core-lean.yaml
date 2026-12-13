@@ -1,7 +1,9 @@
 profile: core-lean
 schema_version: 1
-description: "Perfil ultra-ligero universal (6 skills esenciales + carga JIT desde Cold Vault ~/.agents/catalog/skills)"
+description: "Ultra-lightweight universal baseline (8 essential skills: pmb-memory, agent-browser, find-skills, quality & docs + progressive Auto-JIT loading from Cold Vault ~/.agents/catalog/skills)"
 skills:
+  - pmb-memory
+  - agent-browser
   - find-skills
   - verification-before-completion
   - systematic-debugging
