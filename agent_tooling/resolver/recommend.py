@@ -300,6 +300,7 @@ def auto_route_turn(
     - Mixes Cold Vault skills across profiles without mutating global ~/.agents/skills.
     - Skips any skill already active in ~/.agents/skills or already injected in the session.
     """
+    from agent_tooling.pmb_preload import preload_pmb_context
     from agent_tooling.routing_mode import get_routing_mode
 
     h = home or Path.home()
@@ -315,6 +316,7 @@ def auto_route_turn(
     ws_info = detect_workspace_signals(workspace)
     signals = detect_signals(task)
     has_action = bool(ACTION_INTENT_RE.search(task or ""))
+    pmb_info = preload_pmb_context(task, home=h)
 
     base_result: dict[str, Any] = {
         "mode": mode,
@@ -324,11 +326,14 @@ def auto_route_turn(
         "has_action_intent": has_action,
         "inferred_profile": ws_info.get("inferred_profile") or ("core-lean" if not has_action else "core"),
         "inject_skills": [],
+        "pmb_preload": pmb_info,
         "prompt_block": "",
     }
 
     if mode == "manual":
         base_result["note"] = f"Manual mode active (profile={mode_state.get('manual_profile')}); auto-JIT skipped."
+        if pmb_info.get("prompt_block"):
+            base_result["prompt_block"] = str(pmb_info["prompt_block"])
         return base_result
 
     # Trivial / informational prompt: inject nothing (unless user explicitly pinned skills not yet active/injected)
@@ -413,6 +418,7 @@ def auto_route_turn(
             break
 
     base_result["inject_skills"] = selected
+    blocks: list[str] = []
     if selected:
         lines = [
             "[auto-jit] Mode=auto detected task-specific Cold Vault skills not preloaded in core-lean.",
@@ -420,7 +426,13 @@ def auto_route_turn(
         ]
         for s in selected:
             lines.append(f"- {s['name']} ({s['reason']}): {s['skill_path']}")
-        base_result["prompt_block"] = "\n".join(lines)
+        blocks.append("\n".join(lines))
+
+    if pmb_info.get("prompt_block"):
+        blocks.append(str(pmb_info["prompt_block"]))
+
+    if blocks:
+        base_result["prompt_block"] = "\n\n".join(blocks)
     else:
         base_result["note"] = (
             "Trivial/informational turn; 0 JIT skills injected."

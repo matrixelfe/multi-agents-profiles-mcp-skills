@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- Read-only local PMB memory preloader `agent_tooling/pmb_preload.py` (`events.sqlite` `mode=ro`, ~2ms read, ~415 tokens max) integrated into `auto_route_turn()` so both OpenCode/OpenChamber (`oac-auto-jit`) and Antigravity (`agent-tooling-panel`) answer recent and topic-specific memory queries in 1 LLM round instead of 10+ tool calls (~91% total token reduction).
 - Persistent routing mode engine `agent_tooling/routing_mode.py` (`~/.agents/tooling/state/routing-mode.json`, default `mode: auto`) with CLI commands `agent-tooling mode get|set|pin|unpin` and `agent-tooling auto-route`.
 - Deterministic bilingual (EN/ES) progressive Auto-JIT router (`detect_workspace_signals()` and `auto_route_turn()` in `agent_tooling/resolver/recommend.py`) that keeps trivial/informational turns at 0 injected skills and mixes Cold Vault `SKILL.md` paths across profiles per session without mutating `~/.agents/skills/`.
 - OpenCode V2 / OpenChamber plugin `plugins/oac-auto-jit/` (`index.ts`, `runtime.mjs`, `command/profile.md`, `README.md`) with inline `/profile` switching and zero-overhead `[pmb-recall]` trigger for cross-client memory queries.

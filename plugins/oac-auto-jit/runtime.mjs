@@ -117,25 +117,19 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
 
       const res = await d.runTooling(cliArgs)
       const skills = Array.isArray(res?.inject_skills) ? res.inject_skills : []
-      if (skills.length > 0 && res?.prompt_block) {
+      const pmbTriggered = Boolean(res?.pmb_preload?.triggered)
+      if (res?.prompt_block) {
         for (const s of skills) {
           if (s?.name) already.add(s.name)
         }
         blocks.push(res.prompt_block)
-      }
-      const pmbHint = MEMORY_QUERY_RE.test(text)
-      if (pmbHint) {
-        blocks.push(
-          "[pmb-recall] The user is asking about prior/cross-client work or memory. Call `pmb-shared` (`recall` / `session_brief`) FIRST before answering (do not rely only on `ctx_search`/`context-mode`).",
-        )
-      }
-      if (blocks.length > 0) {
         log("auto-jit-injected", {
           sid,
           mode: res?.mode,
           count: skills.length,
           skills: skills.map((s) => s.name),
-          pmbRecallHint: pmbHint,
+          pmbPreloaded: pmbTriggered,
+          pmbItems: res?.pmb_preload?.items?.length ?? 0,
         })
       } else {
         log("auto-jit-noop", {
@@ -213,9 +207,7 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
       const lastText = extractLastUserText(input?.messages)
       if (!lastText || parseProfileCommand(lastText)) return
       if (MEMORY_QUERY_RE.test(lastText)) {
-        blocks = [
-          "[pmb-recall] The user is asking about prior/cross-client work or memory. Call `pmb-shared` (`recall` / `session_brief`) FIRST before answering (do not rely only on `ctx_search`/`context-mode`).",
-        ]
+        blocks = await evaluateTurn(sid, lastText)
       }
     }
     if (!blocks || blocks.length === 0) return

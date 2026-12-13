@@ -95,3 +95,45 @@ def test_manual_mode_and_pin_unpin(tmp_path: Path) -> None:
     assert st["mode"] == "manual"
     r_manual = auto_route_turn(task="implementa android adb y haz commit", home=home)
     assert r_manual["inject_skills"] == []
+
+
+def test_pmb_preload_recent_and_topic_and_trivial(tmp_path: Path) -> None:
+    import sqlite3
+    from agent_tooling.pmb_preload import preload_pmb_context
+
+    home = _setup_fake_home(tmp_path)
+    ws_dir = home / ".pmb" / "workspaces" / "personal"
+    ws_dir.mkdir(parents=True)
+    db = ws_dir / "events.sqlite"
+    con = sqlite3.connect(db)
+    con.execute(
+        "CREATE TABLE events (id INTEGER PRIMARY KEY, ulid TEXT, workspace_id TEXT, "
+        "event_type TEXT, content TEXT, metadata_json TEXT, timestamp REAL, "
+        "importance REAL, archived_at REAL)"
+    )
+    con.execute(
+        "INSERT INTO events VALUES (1,'u1','personal','activity',"
+        "'2026-12-13 | multi-agents | Completed Auto-JIT optimization commit 1468c0d','{}',1797193625.0,0.9,NULL)"
+    )
+    con.execute(
+        "INSERT INTO events VALUES (2,'u2','personal','activity',"
+        "'2026-12-13 | Redmi A2 | Installed TikTok Lite 43.5.3 via ADB','{}',1797176290.0,0.8,NULL)"
+    )
+    con.commit()
+    con.close()
+
+    # 1. Trivial greeting -> not triggered
+    r0 = preload_pmb_context("hola como estas", home=home)
+    assert r0["triggered"] is False and r0["prompt_block"] == ""
+
+    # 2. Recent work -> returns chronological latest first
+    r1 = preload_pmb_context("¿Cuál es el último trabajo interesante que hemos hecho hoy día?", home=home)
+    assert r1["triggered"] is True
+    assert "1468c0d" in r1["items"][0]["content"]
+    assert "[pmb-preload]" in r1["prompt_block"]
+
+    # 3. Specific topic -> ranks Redmi A2 first
+    r2 = preload_pmb_context("¿Qué pasó con Redmi A2 y TikTok Lite?", home=home)
+    assert r2["triggered"] is True
+    assert "Redmi A2" in r2["items"][0]["content"]
+

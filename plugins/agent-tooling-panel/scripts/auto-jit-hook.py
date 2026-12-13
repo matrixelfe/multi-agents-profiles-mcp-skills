@@ -8,16 +8,8 @@ Contract (strict protojson):
 from __future__ import annotations
 
 import json
-import re
 import sys
 from pathlib import Path
-
-MEMORY_QUERY_RE = re.compile(
-    r"\b(últim[oa]\s+trabajo|ultimo\s+trabajo|qué\s+hicimos|que\s+hicimos|recuerdas|memoria|pmb|"
-    r"otra\s+sesi[oó]n|en\s+qu[eé]\s+quedamos|historial|antigravity|codex|openchamber|"
-    r"last\s+work|what\s+did\s+we\s+do|remember|previous\s+session|cross[- ]client)\b",
-    re.I,
-)
 
 
 def _load_state(path: Path) -> dict[str, list[str]]:
@@ -89,31 +81,23 @@ def main() -> None:
 
     skills = res.get("inject_skills") or []
     prompt_block = str(res.get("prompt_block") or "").strip()
-    blocks: list[str] = []
-    if skills and prompt_block:
+    if not prompt_block:
+        print("{}")
+        return
+
+    if skills:
         for s in skills:
             name = s.get("name")
             if name and name not in already:
                 already.append(name)
         state[conv_id] = already
         _save_state(state_file, state)
-        blocks.append(prompt_block)
-
-    if MEMORY_QUERY_RE.search(task):
-        blocks.append(
-            "[pmb-recall] The user is asking about prior/cross-client work or memory. "
-            "Query `pmb-shared` (`recall` / `session_brief`) first to include cross-client activity."
-        )
-
-    if not blocks:
-        print("{}")
-        return
 
     out = {
         "injectSteps": [
             {
                 "systemMessage": {
-                    "systemMessage": "\n\n".join(blocks),
+                    "systemMessage": prompt_block,
                 }
             }
         ],

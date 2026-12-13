@@ -20,9 +20,10 @@ To keep Turn 1 of new chats clean while still activating specialized Cold Vault 
 - **SuperMemory Deprecated in Favor of PMB (`pmb-shared`):**
   - Removed `opencode-supermemory` and `supermemory_recall` from `~/.config/opencode/opencode.json` (backup saved) and archived `~/.config/opencode/supermemory.json`.
   - Verified `pmb doctor` (`13 ok, 0 warn, 0 fail`) with `pmb-shared` serving workspace `personal` at `http://127.0.0.1:8765/mcp` across Antigravity, OpenChamber/OpenCode, and Codex.
-- **Cross-Client Memory Recall Trigger (`[pmb-recall]`):**
-  - Observed that OpenChamber agents with `context-mode` enabled defaulted to `ctx_resume` / `ctx_search` (local session index only) and skipped `pmb-shared` when asked about cross-client work.
-  - Added a zero-overhead `[pmb-recall]` trigger in both `oac-auto-jit` and Antigravity's `PreInvocation` hook: silent on greetings/trivial turns, injects a reminder to call `pmb-shared` (`recall` / `session_brief`) first only when the user asks about prior/cross-client work.
+- **Cross-Client Memory Preload (`[pmb-preload]` — Option A):**
+  - Observed that OpenChamber agents with `context-mode` enabled ran up to 10 exploratory tool calls (`ctx_resume`, `ctx_batch`, `ctx_search`, scripts) before reaching `pmb-shared.session_brief`, consuming `226,860` total tokens (`27,180` uncached) across 11 LLM rounds for a single memory question.
+  - Added `agent_tooling/pmb_preload.py` reading `~/.pmb/workspaces/<ws>/events.sqlite` in read-only mode (`mode=ro`, ~2ms) and wired it into `auto_route_turn()` across both OpenCode/OpenChamber (`input.system` via `ctx.session.hook("context")`, invisible in user bubbles) and Antigravity (`PreInvocation`).
+  - Silent (0 tokens, 0 disk reads) on trivial greetings and non-memory coding turns; injects ~415 tokens of preloaded shared PMB memory on recent/topic memory queries, cutting memory turns from ~11 LLM rounds (~226k tokens, 28s) down to 1 round (~20.5k cached, ~415 new tokens, ~3s).
 - **Codex `notify` Hook Observation:**
   - Codex (`~/.codex/config.toml`) connects to `pmb-shared` (`PMB_WORKSPACE = "personal"`). Its single `notify` hook slot is currently bound to `codex-computer-use.exe`; left intact to avoid breaking Computer Use in Codex.
 - **OpenCode `opencode-antigravity-acp` Session Title Bug Fix:**
