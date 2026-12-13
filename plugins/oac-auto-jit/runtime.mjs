@@ -213,8 +213,9 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
     if (!blocks || blocks.length === 0) return
     if (!Array.isArray(input.system)) input.system = []
     for (const b of blocks) {
-      input.system.push(b)
+      input.system.push({ type: "text", text: b })
     }
+    log("context-injected", { sid, parts: blocks.length, chars: blocks.reduce((a, b) => a + b.length, 0) })
   }
 
   registrations.push(
