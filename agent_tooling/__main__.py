@@ -138,6 +138,10 @@ def main() -> None:
     si_p = sub.add_parser("sync-instructions", help="Sync ~/.agents/AGENTS.md into all 5 harnesses via BEGIN/END managed blocks")
     si_p.add_argument("--dry-run", action="store_true", help="Preview changes without modifying files")
 
+    mh_p = sub.add_parser("mcp-harden", help="Harden OpenCode local MCP servers to direct zero-wrapper binaries + 30s timeout")
+    mh_p.add_argument("--apply", action="store_true", help="Write hardened commands and timeouts to opencode.json (preserves disabled flags)")
+    mh_p.add_argument("--probe", action="store_true", help="Run live JSON-RPC initialize probes on all enabled local MCP servers")
+
     ar_p = sub.add_parser("auto-route", help="Progressive Auto-JIT skill router for a turn (0 LLM calls)")
     ar_p.add_argument("--task", required=True, help="User prompt / task text")
     ar_p.add_argument("--workspace", default=None, help="Optional workspace directory path")
@@ -205,6 +209,13 @@ def main() -> None:
             res = unpin_skill(args.skill)
         else:
             res = get_routing_mode()
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    elif args.command == "mcp-harden":
+        from agent_tooling.mcp_hardener import harden_opencode_mcps, probe_enabled_local_mcps
+
+        res = harden_opencode_mcps(apply=args.apply)
+        if args.probe:
+            res["probes"] = probe_enabled_local_mcps()
         print(json.dumps(res, indent=2, ensure_ascii=False))
     elif args.command == "telemetry":
         from agent_tooling.telemetry import TelemetryStore, export_report, sync_all_harnesses
