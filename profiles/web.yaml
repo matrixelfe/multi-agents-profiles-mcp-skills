@@ -1,9 +1,36 @@
 name: web
 description: Web, frontend, full-stack, and APIs
 mcp_servers:
-  - chrome-devtools
+  - pmb-shared
+  - codegraph
+  - code-mode
+  - edge-devtools
   - scrapling
+  - computer-use
 skills:
   - browser-testing-with-devtools
   - frontend-ui-engineering
   - api-and-interface-design
+  - break-ui
+  - ui-demo
+  - frontend-design-direction
+  - frontend-a11y
+  - accessibility
+  - design-system
+  - dashboard-builder
+  - liquid-glass-design
+  - react-patterns
+  - react-performance
+  - react-testing
+  - nextjs-turbopack
+  - vite-patterns
+  - vue-patterns
+  - ui-to-vue
+  - typescript-patterns
+  - nestjs-patterns
+  - fastapi-patterns
+  - api-design
+  - api-connector-builder
+  - browser-qa
+  - e2e-testing
+  - web-perimeter-owasp-2025-audit

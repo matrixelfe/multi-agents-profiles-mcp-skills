@@ -41,6 +41,13 @@ CORE_ESSENTIAL_SKILLS: list[str] = [
     "code-review-and-quality",
 ]
 
+# Always-on baseline MCP servers across every profile (memory + code graph + code mode)
+BASELINE_ALWAYS_ON_MCPS: tuple[str, ...] = (
+    "pmb-shared",
+    "codegraph",
+    "code-mode",
+)
+
 
 def _is_link(path: Path) -> bool:
     if path.is_symlink():
@@ -91,6 +98,94 @@ def _load_profile_skills(profiles_dir: Path, profile_name: str) -> list[str]:
         return []
 
 
+def _load_profile_mcps(profiles_dir: Path, profile_name: str) -> list[str]:
+    pfile = profiles_dir / f"{profile_name}.yaml"
+    if not pfile.exists():
+        return []
+    try:
+        data = yaml.safe_load(pfile.read_text(encoding="utf-8-sig")) or {}
+        mcps = data.get("mcp_servers") or []
+        return [str(m).strip() for m in mcps if str(m).strip()]
+    except Exception:
+        return []
+
+
+def _sync_opencode_mcps(
+    profile_name: str,
+    profiles_dir: Path,
+    home: Path,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Sync OpenCode opencode.json MCP disabled flags to match baseline + active profile.
+
+    - Always keeps BASELINE_ALWAYS_ON_MCPS (pmb-shared, codegraph, code-mode) enabled.
+    - Enables profile-declared mcp_servers that exist in opencode.json.
+    - Disables non-baseline, non-profile MCP servers to avoid context bloat and idle crashes.
+    - Writes opencode.json ONLY when at least one server flag actually changes.
+    """
+    oc_json = home / ".config" / "opencode" / "opencode.json"
+    result: dict[str, Any] = {
+        "config_path": str(oc_json),
+        "updated": False,
+        "enabled": [],
+        "disabled": [],
+        "changed": [],
+    }
+    if not oc_json.exists():
+        return result
+
+    try:
+        data = json.loads(oc_json.read_text(encoding="utf-8-sig"))
+    except Exception:
+        return result
+
+    mcp_sec = data.get("mcp")
+    if not isinstance(mcp_sec, dict):
+        return result
+    servers = mcp_sec.get("servers")
+    if not isinstance(servers, dict):
+        return result
+
+    desired_on: set[str] = set(BASELINE_ALWAYS_ON_MCPS)
+    if profile_name == "all":
+        # Preserve baseline + all profile-declared MCPs except isolated experimental ones
+        for pfile in profiles_dir.glob("*.yaml"):
+            if pfile.stem == "experimental":
+                continue
+            desired_on.update(_load_profile_mcps(profiles_dir, pfile.stem))
+    elif profile_name not in ("core-lean", "core"):
+        desired_on.update(_load_profile_mcps(profiles_dir, profile_name))
+    else:
+        desired_on.update(_load_profile_mcps(profiles_dir, profile_name))
+
+    changed: list[str] = []
+    enabled_list: list[str] = []
+    disabled_list: list[str] = []
+
+    for name, cfg in servers.items():
+        if not isinstance(cfg, dict):
+            continue
+        want_disabled = name not in desired_on
+        was_disabled = bool(cfg.get("disabled", False))
+        if want_disabled != was_disabled:
+            changed.append(f"{name}:{'off' if want_disabled else 'on'}")
+            if not dry_run:
+                cfg["disabled"] = want_disabled
+        if want_disabled:
+            disabled_list.append(name)
+        else:
+            enabled_list.append(name)
+
+    if changed and not dry_run:
+        oc_json.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        result["updated"] = True
+
+    result["enabled"] = sorted(enabled_list)
+    result["disabled"] = sorted(disabled_list)
+    result["changed"] = sorted(changed)
+    return result
+
+
 def get_active_profile_state(home: Path | None = None) -> dict[str, Any]:
     home = home or Path.home()
     state_file = home / ".agents" / "tooling" / "state" / "active-profile.json"
@@ -121,6 +216,7 @@ def switch_active_profile(
     profile_name: str,
     home: Path | None = None,
     dry_run: bool = False,
+    sync_mcps: bool = False,
 ) -> dict[str, Any]:
     """Switch ~/.agents/skills to expose only Core + profile_name (or 'all').
 
@@ -211,6 +307,14 @@ def switch_active_profile(
         }
         state_file.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
 
+    # Step 4: Optional MCP sync (opt-in only; never mutate opencode.json behind OpenChamber's back
+    # or override manual user MCP toggles during normal profile switches)
+    mcp_sync = (
+        _sync_opencode_mcps(profile_name, profiles_dir, home, dry_run=dry_run)
+        if sync_mcps
+        else {"updated": False, "skipped": True, "reason": "opt_in_only"}
+    )
+
     saved_pct = (
         round((1 - (len(desired) / max(len(all_catalog), 1))) * 100)
         if all_catalog
@@ -225,5 +329,6 @@ def switch_active_profile(
         "duplicate_conflicts": duplicate_conflicts,
         "conflict_backup_dir": str(conflict_backup_dir) if conflict_backup_dir else None,
         "context_reduction_pct": max(0, saved_pct),
+        "mcp_sync": mcp_sync,
         "dry_run": dry_run,
     }

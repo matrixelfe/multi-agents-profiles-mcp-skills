@@ -6,19 +6,28 @@
  * - Progressive Cold Vault JIT injection per session without mutating global ~/.agents/skills.
  * - Supports inline `/profile [auto|core-lean|android|web|...|pin <skill>|unpin <skill>]`.
  */
-import { appendFileSync } from "node:fs"
+import { appendFileSync, existsSync } from "node:fs"
+import { homedir } from "node:os"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { execFile } from "node:child_process"
 
-const AGENT_TOOLING_BIN = "agent-tooling"
+function resolveAgentToolingBin() {
+  if (process.platform === "win32") {
+    const winVenv = join(homedir(), ".python", "Scripts", "agent-tooling.exe")
+    if (existsSync(winVenv)) return winVenv
+  }
+  return "agent-tooling"
+}
+
 const MEMORY_QUERY_RE =
   /\b(últim[oa]\s+trabajo|ultimo\s+trabajo|trabajo\s+m[aá]s\s+reciente|qué\s+hicimos|que\s+hicimos|recuerdas|memoria|pmb|otra\s+sesi[oó]n|en\s+qu[eé]\s+quedamos|historial|decisi[oó]n\s+anterior|qu[eé]\s+pas[oó]\s+con|antigravity|codex|openchamber|last\s+work|most\s+recent\s+work|what\s+did\s+we\s+do|remember|previous\s+session|cross[- ]client)\b/i
 
-export function defaultRunTooling(args, timeoutMs = 4500) {
+export function defaultRunTooling(args, timeoutMs = 8000) {
+  const bin = resolveAgentToolingBin()
   return new Promise((resolve, reject) => {
     execFile(
-      AGENT_TOOLING_BIN,
+      bin,
       args,
       { timeout: timeoutMs, windowsHide: true, maxBuffer: 256 * 1024 },
       (err, stdout, stderr) => {
@@ -86,6 +95,7 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
 
   const injectedBySession = new Map()
   const pendingSystemBySession = new Map()
+  const lastEvaluatedTextBySession = new Map()
   const registrations = []
   let disposed = false
 
@@ -138,8 +148,8 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
           hasAction: Boolean(res?.has_action_intent),
         })
       }
-    } catch {
-      log("auto-jit-error-failopen", { sid })
+    } catch (err) {
+      log("auto-jit-error-failopen", { sid, error: err?.message ? String(err.message).slice(0, 200) : "unknown" })
     }
     return blocks
   }
@@ -186,7 +196,9 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
       return
     }
 
-    const blocks = await evaluateTurn(sid, text)
+    const trimmed = text.trim()
+    lastEvaluatedTextBySession.set(sid, trimmed)
+    const blocks = await evaluateTurn(sid, trimmed)
     if (blocks.length > 0) {
       pendingSystemBySession.set(sid, blocks)
     } else {
@@ -203,9 +215,11 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
     if (blocks && blocks.length > 0) {
       pendingSystemBySession.delete(sid)
     } else {
-      // Fallback if context ran without a preceding promptHook
+      // Fallback ONLY if context ran without a preceding promptHook for this user turn
       const lastText = extractLastUserText(input?.messages)
       if (!lastText || parseProfileCommand(lastText)) return
+      if (lastEvaluatedTextBySession.get(sid) === lastText) return
+      lastEvaluatedTextBySession.set(sid, lastText)
       if (MEMORY_QUERY_RE.test(lastText)) {
         blocks = await evaluateTurn(sid, lastText)
       }

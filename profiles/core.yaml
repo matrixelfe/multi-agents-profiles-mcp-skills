@@ -1,6 +1,9 @@
 name: core
 description: Universal baseline profile with full Superpowers suite, PMB memory, agent-browser, docs, and quality gates
-mcp_servers: []
+mcp_servers:
+  - pmb-shared
+  - codegraph
+  - code-mode
 skills:
   - project-docs
   - project-changelog

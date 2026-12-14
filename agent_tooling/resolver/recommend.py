@@ -18,7 +18,8 @@ TASK_SIGNALS: dict[str, re.Pattern[str]] = {
     "planning_or_brainstorm": re.compile(r"\b(brainstorm|planifica|plan\s+de|writing\s+plan|task\s+breakdown|desglosa|propuesta\s+técnica|diseña\s+la\s+arquitectura)\b", re.I),
     "android_mobile": re.compile(r"\b(android|adb|apk|xapk|gradle|kotlin|flutter|expo|react\s+native|emulator|emulador|logcat|fastboot|redmi|samsung|xiaomi|celular|teléfono)\b", re.I),
     "backend_python": re.compile(r"\b(python|fastapi|pytest|django|pydantic|pip|venv|pyproject)\b", re.I),
-    "frontend_ui": re.compile(r"\b(ui|frontend|react|next\.?js|vue|css|tailwind|component|componente|browser|layout|vite|html|dashboard)\b", re.I),
+    "frontend_ui": re.compile(r"\b(ui|frontend|react|next\.?js|vue|css|tailwind|component|componente|browser|layout|vite|html|dashboard|web)\b", re.I),
+    "web_backend_api": re.compile(r"\b(server|servidor|endpoint|api|rest|graphql|express|node|middleware|route|ruta|cors|proxy|bff|env|\.env|puerto|port)\b", re.I),
     "gamedev_cpp": re.compile(r"\b(game|cpp|c\+\+|directx|renderdoc|pix|shader|fps|recomp|stutter|cmake|unreal|unity)\b", re.I),
     "reverse_engineering": re.compile(r"\b(reverse|binary|binario|decompile|descompila|apk|jadx|xex|disassemble|ghidra|frida)\b", re.I),
     "browser_navigation_or_interaction": re.compile(r"\b(navigate|navegar|browse|open\s+url|webpage|página|formulario|form|click|fill|scrape\s+dynamic|dinámic[oa]|snapshot|agent-browser)\b", re.I),
@@ -28,10 +29,12 @@ TASK_SIGNALS: dict[str, re.Pattern[str]] = {
 
 # Action intent detector: distinguishes trivial informational queries from execution/project turns
 ACTION_INTENT_RE = re.compile(
-    r"\b(implement|implementa|build|construye|create|crea|edit|edita|modify|modifica|update|actualiza|"
-    r"fix|arregla|corrige|refactor|refactoriza|migrate|migra|integrate|integra|add|agrega|añade|delete|elimina|"
+    r"\b(implement|implementa|build|construye|create|crea|edit|edita|modify|modifica|modificaciones|update|actualiza|"
+    r"fix|arregla|corrige|repara|soluciona|cambia|ajusta|mejora|optimiza|levanta|reinicia|restart|"
+    r"refactor|refactoriza|migrate|migra|integrate|integra|add|agrega|añade|delete|elimina|"
     r"commit|push|merge|pr\b|branch|rama|plan|planifica|brainstorm|architect|arquitectura|design|diseña|"
     r"debug|depura|test|tests|pruebas|qa|audit|audita|verify|verifica|valida|review|revisa|"
+    r"ca[ií]do|no\s+arranca|no\s+funciona|falla|roto|broken|crash|"
     r"decompile|descompila|disassemble|navigate|navegar|scrape|playwright|e2e|devtools|install|instala|configura|configure)\b",
     re.I,
 )
@@ -301,11 +304,13 @@ def auto_route_turn(
     - Skips any skill already active in ~/.agents/skills or already injected in the session.
     """
     from agent_tooling.pmb_preload import preload_pmb_context
+    from agent_tooling.profile_switcher import BASELINE_ALWAYS_ON_MCPS, _load_profile_mcps
     from agent_tooling.routing_mode import get_routing_mode
 
     h = home or Path.home()
     hot_dir = h / ".agents" / "skills"
     cold_dir = h / ".agents" / "catalog" / "skills"
+    profiles_dir = h / ".agents" / "tooling" / "profiles"
 
     mode_state = get_routing_mode(h)
     mode = mode_state.get("mode", "auto")
@@ -317,6 +322,12 @@ def auto_route_turn(
     signals = detect_signals(task)
     has_action = bool(ACTION_INTENT_RE.search(task or ""))
     pmb_info = preload_pmb_context(task, home=h)
+    inferred_prof = ws_info.get("inferred_profile") or ("core-lean" if not has_action else "core")
+    rec_mcps = list(BASELINE_ALWAYS_ON_MCPS)
+    if inferred_prof not in ("core-lean", "core"):
+        for m in _load_profile_mcps(profiles_dir, inferred_prof):
+            if m not in rec_mcps:
+                rec_mcps.append(m)
 
     base_result: dict[str, Any] = {
         "mode": mode,
@@ -324,7 +335,8 @@ def auto_route_turn(
         "workspace": ws_info,
         "signals_detected": signals,
         "has_action_intent": has_action,
-        "inferred_profile": ws_info.get("inferred_profile") or ("core-lean" if not has_action else "core"),
+        "inferred_profile": inferred_prof,
+        "recommended_mcps": rec_mcps,
         "inject_skills": [],
         "pmb_preload": pmb_info,
         "prompt_block": "",
@@ -364,9 +376,13 @@ def auto_route_turn(
                 if re.search(r"\b(fastboot|bootloader|flash)\b", task or "", re.I):
                     candidates.append(("android-fastboot", "android_fastboot"))
 
-        if "frontend_ui" in signals or ws_info.get("inferred_profile") == "web":
+        if "frontend_ui" in signals or "web_backend_api" in signals or ws_info.get("inferred_profile") == "web":
             if "frontend_ui" in signals:
                 candidates.append(("frontend-ui-engineering", "frontend_ui"))
+            if "web_backend_api" in signals:
+                candidates.append(("api-and-interface-design", "web_backend_api"))
+            elif ws_info.get("inferred_profile") == "web" and "frontend_ui" not in signals:
+                candidates.append(("api-and-interface-design", "web_workspace"))
             if re.search(r"\breact|next\.?js\b", task or "", re.I):
                 candidates.append(("react-patterns", "frontend_ui"))
 

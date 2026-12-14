@@ -137,3 +137,73 @@ def test_pmb_preload_recent_and_topic_and_trivial(tmp_path: Path) -> None:
     assert r2["triggered"] is True
     assert "Redmi A2" in r2["items"][0]["content"]
 
+
+def test_profile_switcher_syncs_opencode_mcps(tmp_path: Path):
+    import json
+    from agent_tooling.profile_switcher import switch_active_profile
+
+    home = _setup_fake_home(tmp_path)
+    (home / ".agents" / "tooling" / "profiles" / "web.yaml").write_text(
+        "name: web\nmcp_servers:\n  - edge-devtools\n  - scrapling\nskills:\n  - frontend-ui-engineering\n",
+        encoding="utf-8",
+    )
+    oc_dir = home / ".config" / "opencode"
+    oc_dir.mkdir(parents=True, exist_ok=True)
+    oc_json = oc_dir / "opencode.json"
+    oc_json.write_text(
+        json.dumps(
+            {
+                "mcp": {
+                    "servers": {
+                        "pmb-shared": {"type": "remote", "url": "http://127.0.0.1:8765/mcp", "disabled": True},
+                        "codegraph": {"type": "local", "command": ["codegraph", "serve", "--mcp"], "disabled": True},
+                        "code-mode": {"type": "local", "command": ["mcp-bridge.cmd"], "disabled": True},
+                        "edge-devtools": {"type": "local", "command": ["npx", "-y", "edge-devtools-mcp"], "disabled": True},
+                        "scrapling": {"type": "local", "command": ["scrapling-mcp"], "disabled": True},
+                        "rea": {"type": "local", "command": ["node", "rea.mjs"], "disabled": False},
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    # Default switch_active_profile must NOT mutate opencode.json (preserves manual MCP toggles)
+    res_default = switch_active_profile("core-lean", home=home)
+    assert res_default["mcp_sync"]["updated"] is False
+    assert res_default["mcp_sync"]["skipped"] is True
+
+    # Opt-in sync_mcps=True: core-lean enables baseline MCPs and disables specialized ones (including rea)
+    res_lean = switch_active_profile("core-lean", home=home, sync_mcps=True)
+    assert res_lean["mcp_sync"]["updated"] is True
+    assert res_lean["mcp_sync"]["enabled"] == ["code-mode", "codegraph", "pmb-shared"]
+    assert "rea" in res_lean["mcp_sync"]["disabled"]
+
+    # Opt-in sync_mcps=True: web keeps baseline MCPs + enables web MCPs, keeping rea disabled
+    res_web = switch_active_profile("web", home=home, sync_mcps=True)
+    assert res_web["mcp_sync"]["updated"] is True
+    assert set(res_web["mcp_sync"]["enabled"]) == {"pmb-shared", "codegraph", "code-mode", "edge-devtools", "scrapling"}
+    assert "rea" in res_web["mcp_sync"]["disabled"]
+
+
+def test_auto_route_web_workspace_spanish_server_task(tmp_path: Path):
+    home = _setup_fake_home(tmp_path)
+    cold = home / ".agents" / "catalog" / "skills" / "api-and-interface-design"
+    cold.mkdir(parents=True, exist_ok=True)
+    (cold / "SKILL.md").write_text("# api-and-interface-design\n", encoding="utf-8")
+
+    ws = tmp_path / "web-xuper"
+    ws.mkdir()
+    (ws / ".git").mkdir()
+    (ws / "package.json").write_text('{"name":"web-xuper"}', encoding="utf-8")
+
+    res = auto_route_turn("El servidor está caído, revisa el endpoint y actualiza .env", workspace=ws, home=home)
+    assert res["has_action_intent"] is True
+    assert res["inferred_profile"] == "web"
+    assert "codegraph" in res["recommended_mcps"]
+    assert "code-mode" in res["recommended_mcps"]
+    assert "pmb-shared" in res["recommended_mcps"]
+    names = [s["name"] for s in res["inject_skills"]]
+    assert "api-and-interface-design" in names
+
+
