@@ -23,6 +23,57 @@ function resolveAgentToolingBin() {
 const MEMORY_QUERY_RE =
   /\b(últim[oa]\s+trabajo|ultimo\s+trabajo|trabajo\s+m[aá]s\s+reciente|qué\s+hicimos|que\s+hicimos|recuerdas|memoria|pmb|otra\s+sesi[oó]n|en\s+qu[eé]\s+quedamos|historial|decisi[oó]n\s+anterior|qu[eé]\s+pas[oó]\s+con|antigravity|codex|openchamber|last\s+work|most\s+recent\s+work|what\s+did\s+we\s+do|remember|previous\s+session|cross[- ]client)\b/i
 
+// Detects blanket kills of node/python runtimes or direct kills of active MCP server processes.
+// Intentionally allows targeted single-PID kills (Stop-Process -Id <PID>, taskkill /PID <PID>)
+// and CommandLine-filtered kills that do not target MCP servers.
+const BLANKET_KILL_PATTERNS = [
+  {
+    name: "ps_get_process_pipe_stop",
+    re: /\b(?:Get-Process|gps|ps)\b[^|;&\n]*\b(?:node(?:\.exe)?|python(?:\d*(?:\.\d+)?)?(?:\.exe)?)\b[^|;&\n]*\|\s*(?:Stop-Process|spps|kill)\b/i,
+  },
+  {
+    name: "ps_stop_process_by_name",
+    re: /\b(?:Stop-Process|spps)\b[^;&\n]*-(?:Name|ProcessName)\s+['"]?(?:node(?:\.exe)?|python(?:\d*(?:\.\d+)?)?(?:\.exe)?)\b/i,
+  },
+  {
+    name: "taskkill_by_image",
+    re: /\btaskkill(?:\.exe)?\b[^;&\n]*\/im\s+['"]?(?:node(?:\.exe)?|python(?:\d*(?:\.\d+)?)?(?:\.exe)?)\b/i,
+  },
+  {
+    name: "unix_blanket_kill",
+    re: /\b(?:killall|pkill)\b[^;&\n]*(?:^|\s|['"])(?:node|python\d*)(?:['"]|\s|$)/i,
+  },
+  {
+    name: "bare_kill_runtime",
+    re: /(?:^|[;&|]\s*)kill\s+(?:-9\s+)?(?:node|python)\b/i,
+  },
+]
+
+const PROTECTED_MCP_TARGET_RE =
+  /\b(?:Stop-Process|spps|taskkill|kill|killall|pkill)\b[^;&\n]*\b(?:codegraph|code-mode-mcp|mcp-bridge|edge-devtools-mcp|rea\.mjs|computer-use-for-all-agents|scrapling-mcp|game_player_mcp|etw_analyzer|pmb)\b/i
+
+export function checkUnsafeMcpProcessKill(command) {
+  if (typeof command !== "string" || !command.trim()) return null
+  if (PROTECTED_MCP_TARGET_RE.test(command)) {
+    return { blocked: true, reason: "protected_mcp_process_target" }
+  }
+  for (const pat of BLANKET_KILL_PATTERNS) {
+    if (pat.re.test(command)) {
+      return { blocked: true, reason: pat.name }
+    }
+  }
+  return null
+}
+
+function buildGuardBlockedCommand(reason) {
+  const msg =
+    `[oac-mcp-guard] BLOCKED (${reason}): Do NOT blanket-kill node/python or active MCP servers ` +
+    `(codegraph, code-mode, edge-devtools, rea, computer-use). ` +
+    `Find and stop ONLY the exact target PID using Get-NetTCPConnection -LocalPort <PORT> ` +
+    `or Get-CimInstance Win32_Process filtered by exact target CommandLine.`
+  return `node -e ${JSON.stringify(`console.error(${JSON.stringify(msg)}); process.exit(1);`)}`
+}
+
 export function defaultRunTooling(args, timeoutMs = 8000) {
   const bin = resolveAgentToolingBin()
   return new Promise((resolve, reject) => {
@@ -88,6 +139,7 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
   const d = {
     registerPromptHook: (cb) => ctx.session.hook("prompt", cb),
     registerContextHook: (cb) => ctx.session.hook("context", cb),
+    registerToolBeforeHook: ctx?.tool?.hook ? (cb) => ctx.tool.hook("execute.before", cb) : null,
     getSession: (input) => ctx.session.get(input),
     runTooling: defaultRunTooling,
     ...deps,
@@ -232,6 +284,24 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
     log("context-injected", { sid, parts: blocks.length, chars: blocks.reduce((a, b) => a + b.length, 0) })
   }
 
+  // Tool-before hook: blocks blanket node/python kills that would terminate active MCP servers
+  async function toolBeforeHook(event) {
+    if (disposed) return
+    const toolName = String(event?.tool ?? "").toLowerCase()
+    if (toolName !== "bash" && toolName !== "shell" && toolName !== "terminal") return
+    const container = event?.input
+    if (!container || typeof container !== "object" || typeof container.command !== "string") return
+    const hit = checkUnsafeMcpProcessKill(container.command)
+    if (!hit) return
+    log("mcp-process-guard-blocked", {
+      sid: event?.sessionID ?? null,
+      tool: toolName,
+      reason: hit.reason,
+      preview: container.command.slice(0, 160),
+    })
+    container.command = buildGuardBlockedCommand(hit.reason)
+  }
+
   registrations.push(
     await d.registerPromptHook(async (ev) => {
       try {
@@ -250,6 +320,17 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
       }
     }),
   )
+  if (typeof d.registerToolBeforeHook === "function") {
+    registrations.push(
+      await d.registerToolBeforeHook(async (ev) => {
+        try {
+          await toolBeforeHook(ev)
+        } catch {
+          log("tool-before-hook-unhandled")
+        }
+      }),
+    )
+  }
   log("ready")
 
   return {
@@ -259,6 +340,6 @@ export default async function setupRuntime(ctx, { pluginDir, deps = {} } = {}) {
       await Promise.allSettled(registrations.map((r) => r?.dispose?.()))
       log("unloaded")
     },
-    _inspect: { injectedBySession, pendingSystemBySession, promptHook, contextHook },
+    _inspect: { injectedBySession, pendingSystemBySession, promptHook, contextHook, toolBeforeHook },
   }
 }
