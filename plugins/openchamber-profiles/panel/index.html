@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Perfiles</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: transparent;
+        color: var(--foreground, inherit);
+        font-family: var(--font-sans, system-ui, sans-serif);
+        font-size: var(--oc-font-size, 13px);
+      }
+      #root {
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .oc-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .oc-section {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .oc-label {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--muted-foreground, #888);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+      .oc-desc {
+        font-size: 0.85rem;
+        line-height: 1.4;
+        color: var(--muted-foreground, #888);
+        padding: 8px 10px;
+        border-radius: var(--radius, 8px);
+        background: var(--muted, rgba(128,128,128,0.1));
+      }
+      .oc-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .oc-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        background: var(--muted, rgba(128,128,128,0.14));
+        color: var(--foreground, inherit);
+        border: 1px solid var(--border, rgba(128,128,128,0.2));
+      }
+      .oc-chip.pin {
+        cursor: pointer;
+        border-color: var(--primary, #6366f1);
+      }
+      .oc-chip.pin:hover {
+        opacity: 0.85;
+      }
+      .oc-inline-form {
+        display: flex;
+        align-items: flex-end;
+        gap: 6px;
+      }
+      .oc-inline-form > :first-child {
+        flex: 1;
+        min-width: 0;
+      }
+      .oc-pre {
+        margin: 0;
+        padding: 8px 10px;
+        border-radius: var(--radius, 8px);
+        background: var(--muted, rgba(128,128,128,0.1));
+        font-family: var(--font-mono, monospace);
+        font-size: 0.76rem;
+        white-space: pre-wrap;
+        word-break: break-word;
+        max-height: 180px;
+        overflow: auto;
+      }
+      .oc-muted {
+        font-size: 0.82rem;
+        color: var(--muted-foreground, #888);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script src="./main.js"></script>
+  </body>
+</html>

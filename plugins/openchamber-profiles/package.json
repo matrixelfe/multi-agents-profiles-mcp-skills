@@ -1,0 +1,44 @@
+{
+  "name": "oac-profiles",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "openchamber": {
+    "apiVersion": 1,
+    "engines": {
+      "openchamber": ">=2.10.0"
+    },
+    "id": "oac-profiles",
+    "name": "Perfiles",
+    "icon": "layers",
+    "contributes": {
+      "service": {
+        "entry": "service/main.js",
+        "runtime": "host",
+        "permissions": {
+          "exec": [
+            "agent-tooling"
+          ]
+        }
+      },
+      "statusSection": {
+        "source": {
+          "path": "/status",
+          "interval": 5000
+        },
+        "title": "Perfiles",
+        "defaultExpanded": true,
+        "requiresProject": false
+      },
+      "panel": {
+        "entry": "panel/index.html"
+      }
+    }
+  },
+  "dependencies": {
+    "@openchamber/sdk": "2.10.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
