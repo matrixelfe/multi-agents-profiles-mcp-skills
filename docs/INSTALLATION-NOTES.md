@@ -19,7 +19,10 @@ pmb doctor
 ```
 
 ### Wire Cross-Harness
-- **MCP Server (`pmb-shared`):** Configure `pmb workspace use personal`, `pmb config set daemon.idle_exit_min 0 --global`, start `pmb daemon start --host 127.0.0.1 --port 8765`, and register `~/.local/bin/pmb.exe` with `["mcp", "proxy", "--no-fallback"]` using `templates/mcp-cross-agent.json` (shares one warm daemon instead of loading ~1.2 GiB RAM per client).
+- **MCP Server (`pmb-shared`):** Configure `pmb workspace use personal`, `pmb config set daemon.idle_exit_min 0 --global`, and start `pmb daemon start --host 127.0.0.1 --port 8765`.
+  - **OpenCode / OpenChamber (`~/.config/opencode/opencode.json`):** Register under `mcp.servers.pmb-shared` as `type: "remote"` pointing directly to `http://127.0.0.1:8765/mcp` with `headers.Authorization: "Bearer <token from ~/.pmb/daemon.token>"` (omit `timeout` so V1/V2 config lowering succeeds). Do **not** use `pmb.exe mcp proxy --no-fallback` in OpenCode/OpenChamber: cold Python+FastMCP startup takes >5s and triggers `Request timed out` / `2026-07-28` probe handshake errors on new sessions.
+  - **Stdio clients (Codex, Copilot, Antigravity):** Register `~/.local/bin/pmb.exe` with `["mcp", "proxy", "--no-fallback"]` using `templates/mcp-cross-agent.json` (shares one warm daemon instead of loading ~1.2 GiB RAM per client).
+- **Lean Baseline (OpenCode / OpenChamber):** Keep active profile at `core-lean` (`agent-tooling switch-profile core-lean`, 8 active skills + Auto-JIT Cold Vault) and only lightweight MCPs (`pmb-shared`, `codegraph`, `code-mode` = 18 tools) enabled by default; keep specialized/heavy MCPs (`rea` with 229 tools, `scrapling`, `computer-use`, `game-player`, `edge-devtools`) set to `disabled: true` and toggle on demand in the OpenChamber sidebar.
 - **Hooks (Claude Code):** `pmb connect claude-code --workspace personal --active` registers `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, and `Stop` hooks in `~/.claude/settings.json`.
 - **Skill:** Copy `skills/pmb-memory/` to `~/.agents/catalog/skills/pmb-memory/`.
 

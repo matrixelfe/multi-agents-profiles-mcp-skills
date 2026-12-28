@@ -1,5 +1,15 @@
 {
-  "_comment": "Clean cross-IDE MCP template (zero secrets). Replace <USER_HOME> with your home directory before applying to OpenCode, Codex, Antigravity, Copilot CLI, or VS Code.",
+  "_comment": "Clean cross-IDE MCP template (zero secrets). Replace <USER_HOME> with your home directory and <PMB_DAEMON_TOKEN> with ~/.pmb/daemon.token before applying to OpenCode, Codex, Antigravity, Copilot CLI, or VS Code.",
+  "opencode_remote_overrides": {
+    "pmb-shared": {
+      "type": "remote",
+      "url": "http://127.0.0.1:8765/mcp",
+      "headers": {
+        "Authorization": "Bearer <PMB_DAEMON_TOKEN>"
+      },
+      "disabled": false
+    }
+  },
   "upstream_references": {
     "pmb-shared": "https://github.com/oleksiijko/pmb",
     "code-mode": "https://github.com/universal-tool-calling-protocol/code-mode",
