@@ -299,13 +299,28 @@ def switch_active_profile(
                 _create_dir_link(link_path, target_path)
 
         state_file.parent.mkdir(parents=True, exist_ok=True)
+        now_iso = datetime.now(timezone.utc).isoformat()
         state = {
             "active_profile": profile_name,
             "active_skills_count": len(desired),
             "catalog_skills_count": len(all_catalog),
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": now_iso,
         }
         state_file.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+
+        # Keep routing-mode.json in sync so OpenChamber's Perfiles widget never shows a stale baseline_profile
+        routing_file = home / ".agents" / "tooling" / "state" / "routing-mode.json"
+        if routing_file.exists():
+            try:
+                rm = json.loads(routing_file.read_text(encoding="utf-8-sig"))
+                if isinstance(rm, dict):
+                    key = "baseline_profile" if rm.get("mode", "auto") == "auto" else "manual_profile"
+                    if rm.get(key) != profile_name:
+                        rm[key] = profile_name
+                        rm["updated_at"] = now_iso
+                        routing_file.write_text(json.dumps(rm, indent=2) + "\n", encoding="utf-8")
+            except Exception:
+                pass
 
     # Step 4: Optional MCP sync (opt-in only; never mutate opencode.json behind OpenChamber's back
     # or override manual user MCP toggles during normal profile switches)

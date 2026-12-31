@@ -175,7 +175,9 @@ def scan_skills_dir(conn: sqlite3.Connection, skills_dir: Path, client: str, sco
                 """,
                 (rid, entry.name, str(skills_dir), client),
             )
-            inst_id = f"{client}:{scope}:{entry.name}"
+            # Prefix skill ids so new rows never collide with MCP installation ids
+            # ({client}:user:{name}); existing rows match the unique key below and keep their ids.
+            inst_id = f"skill:{client}:{scope}:{entry.name}"
             conn.execute(
                 """
                 INSERT INTO installations(installation_id, resource_id, client, scope, path_ref, availability, detected_enabled, last_seen)

@@ -21,6 +21,35 @@ from typing import Any
 
 DEFAULT_LOCAL_TIMEOUT_MS = 30000
 
+# Pin MCP protocol explicitly for OpenCode V2 so concurrent multi-directory boots never hit
+# the server/discover probe race ("connection is serving the 2026-07-28 protocol" / "mcp pool ignored").
+DEFAULT_MCP_PROTOCOLS: dict[str, str] = {
+    "rust-anything": "2026-07-28",
+    "codegraph": "legacy",
+    "code-mode": "legacy",
+    "computer-use": "legacy",
+    "scrapling": "legacy",
+    "edge-devtools": "legacy",
+    "game-player": "legacy",
+    "etw-trace-analyzer": "legacy",
+    "cpp": "legacy",
+    "pix-mcp": "legacy",
+    "github": "legacy",
+    "turbo": "legacy",
+    "mcp-toolbox": "legacy",
+    "rea": "legacy",
+}
+
+
+def _timeout_is_sufficient(cur_timeout: Any, min_ms: int) -> bool:
+    if isinstance(cur_timeout, int):
+        return cur_timeout >= min_ms
+    if isinstance(cur_timeout, dict):
+        cat = cur_timeout.get("catalog")
+        exe = cur_timeout.get("execution")
+        return isinstance(cat, int) and isinstance(exe, int) and cat >= min_ms and exe >= min_ms
+    return False
+
 
 def _norm(path: Path) -> str:
     return str(path).replace("\\", "/")
@@ -174,10 +203,16 @@ def harden_opencode_mcps(
                     cfg["command"] = new_cmd
 
         cur_timeout = cfg.get("timeout")
-        if not isinstance(cur_timeout, int) or cur_timeout < timeout_ms:
+        if not _timeout_is_sufficient(cur_timeout, timeout_ms):
             server_changes.append(f"timeout:{cur_timeout}->{timeout_ms}")
             if apply:
                 cfg["timeout"] = timeout_ms
+
+        desired_proto = DEFAULT_MCP_PROTOCOLS.get(name)
+        if desired_proto and cfg.get("protocol") != desired_proto:
+            server_changes.append(f"protocol:{cfg.get('protocol')}->{desired_proto}")
+            if apply:
+                cfg["protocol"] = desired_proto
 
         if server_changes:
             report["changes"].append(
